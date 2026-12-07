@@ -18,8 +18,6 @@ jobs:
         include:
           - os: ubuntu-latest
             platform: linux
-          - os: macos-latest
-            platform: mac
           - os: windows-latest
             platform: win
 
@@ -74,8 +72,6 @@ jobs:
           path: |
             PutmanDesktop/dist/*.AppImage
             PutmanDesktop/dist/*.deb
-            PutmanDesktop/dist/*.dmg
-            PutmanDesktop/dist/*.zip
             PutmanDesktop/dist/*.exe
           if-no-files-found: ignore
 
@@ -86,6 +82,4 @@ jobs:
           files: |
             PutmanDesktop/dist/*.AppImage
             PutmanDesktop/dist/*.deb
-            PutmanDesktop/dist/*.dmg
-            PutmanDesktop/dist/*.zip
             PutmanDesktop/dist/*.exe

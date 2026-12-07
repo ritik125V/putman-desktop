@@ -1,6 +1,10 @@
 #!/usr/bin/env node
-const fs = require('fs');
-const path = require('path');
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 const desktopDir = path.resolve(__dirname, '..');
 const standaloneDir = path.join(desktopDir, 'standalone');
@@ -37,12 +41,17 @@ console.log(`[Putman Desktop] Syncing standalone bundle from ${websiteDir}...`);
 fs.rmSync(standaloneDir, { recursive: true, force: true });
 fs.mkdirSync(standaloneDir, { recursive: true });
 
-fs.cpSync(sourceStandalone, standaloneDir, { recursive: true, force: true });
+fs.cpSync(sourceStandalone, standaloneDir, {
+  recursive: true,
+  force: true,
+  dereference: true,
+});
 
 if (fs.existsSync(sourceStatic)) {
   fs.cpSync(sourceStatic, path.join(standaloneDir, '.next', 'static'), {
     recursive: true,
     force: true,
+    dereference: true,
   });
 }
 
@@ -50,6 +59,7 @@ if (fs.existsSync(sourcePublic)) {
   fs.cpSync(sourcePublic, path.join(standaloneDir, 'public'), {
     recursive: true,
     force: true,
+    dereference: true,
   });
 }
 

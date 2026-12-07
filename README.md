@@ -15,7 +15,6 @@ Download the pre-built installer for your operating system from the **[Releases]
 | Platform | Package |
 | :--- | :--- |
 | **Windows** | `.exe` Installer (`NSIS`) or Portable `.exe` |
-| **macOS** | `.dmg` / `.zip` |
 | **Linux** | `.AppImage` / `.deb` |
 
 ---
@@ -61,7 +60,6 @@ npm start
 ### 4. Package Standalone Installers Locally
 ```bash
 npm run dist:linux   # .AppImage / .deb
-npm run dist:mac     # .dmg / .zip (on macOS)
 npm run dist:win     # .exe NSIS + portable (on Windows)
 ```
 
