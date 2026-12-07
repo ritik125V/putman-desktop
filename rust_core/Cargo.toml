@@ -1,0 +1,25 @@
+[package]
+name = "putman_core"
+version = "1.0.0"
+edition = "2021"
+
+[lib]
+name = "putman_core"
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[dependencies]
+tokio = { version = "1", features = ["full"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+hdrhistogram = "7.5"
+once_cell = "1.19"
+httparse = "1.10.1"
+url = "2.5.8"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"

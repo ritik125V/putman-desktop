@@ -1,0 +1,98 @@
+{
+  "name": "putman-desktop",
+  "version": "1.0.0",
+  "description": "Putman Desktop - Open Source API & Scale Runner",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build:rust": "cargo build --release --manifest-path rust_core/Cargo.toml",
+    "sync:standalone": "node scripts/sync-standalone.mjs",
+    "pack:dir": "electron-builder --dir",
+    "dist": "electron-builder",
+    "dist:linux": "electron-builder --linux",
+    "dist:mac": "electron-builder --mac",
+    "dist:win": "electron-builder --win"
+  },
+  "keywords": [
+    "putman",
+    "desktop",
+    "api-runner",
+    "load-testing",
+    "rust"
+  ],
+  "author": {
+    "name": "Ritik Verma",
+    "email": "ritikvermav5@gmail.com"
+  },
+  "homepage": "https://putman.r8r.in",
+  "license": "MIT",
+  "build": {
+    "appId": "in.r8r.putman.desktop",
+    "productName": "Putman",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "nativeRunner.js",
+      "preload.js",
+      "icon.png",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": ".",
+        "to": ".",
+        "filter": [
+          "standalone/**/*"
+        ]
+      },
+      {
+        "from": "rust_core/target/release",
+        "to": "rust_core",
+        "filter": [
+          "libputman_core.so",
+          "libputman_core.dylib",
+          "putman_core.dll"
+        ]
+      }
+    ],
+    "linux": {
+      "icon": "icon.png",
+      "category": "Development",
+      "target": [
+        "AppImage",
+        "deb"
+      ]
+    },
+    "mac": {
+      "icon": "icon.png",
+      "category": "public.app-category.developer-tools",
+      "target": [
+        "dmg",
+        "zip"
+      ]
+    },
+    "win": {
+      "icon": "icon.png",
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "ritik125V",
+        "repo": "putman-desktop"
+      }
+    ]
+  },
+  "devDependencies": {
+    "electron": "^45.0.0",
+    "electron-builder": "^26.18.0"
+  },
+  "dependencies": {
+    "koffi": "^3.3.4"
+  }
+}

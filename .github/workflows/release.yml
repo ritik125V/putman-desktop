@@ -1,0 +1,91 @@
+name: Release Putman Desktop
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: linux
+          - os: macos-latest
+            platform: mac
+          - os: windows-latest
+            platform: win
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout PutmanDesktop
+        uses: actions/checkout@v4
+        with:
+          path: PutmanDesktop
+
+      - name: Checkout Putman Web UI
+        uses: actions/checkout@v4
+        with:
+          repository: ritik125V/Putman
+          path: Putman
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build Putman Web Standalone
+        working-directory: Putman
+        run: |
+          npm ci
+          npm run build
+
+      - name: Install Desktop dependencies
+        working-directory: PutmanDesktop
+        run: npm ci
+
+      - name: Build Native Rust Core
+        working-directory: PutmanDesktop
+        run: npm run build:rust
+
+      - name: Sync Standalone Bundle
+        working-directory: PutmanDesktop
+        run: npm run sync:standalone
+
+      - name: Package Desktop Installers
+        working-directory: PutmanDesktop
+        run: npx electron-builder --${{ matrix.platform }} --publish never
+
+      - name: Upload Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: putman-desktop-${{ matrix.platform }}
+          path: |
+            PutmanDesktop/dist/*.AppImage
+            PutmanDesktop/dist/*.deb
+            PutmanDesktop/dist/*.dmg
+            PutmanDesktop/dist/*.zip
+            PutmanDesktop/dist/*.exe
+          if-no-files-found: ignore
+
+      - name: Publish to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            PutmanDesktop/dist/*.AppImage
+            PutmanDesktop/dist/*.deb
+            PutmanDesktop/dist/*.dmg
+            PutmanDesktop/dist/*.zip
+            PutmanDesktop/dist/*.exe

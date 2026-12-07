@@ -1,0 +1,8 @@
+node_modules/
+standalone/
+dist/
+rust_core/target/
+*.log
+.DS_Store
+.env
+.env*.local
