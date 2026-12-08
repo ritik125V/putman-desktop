@@ -1,5 +1,8 @@
 name: Release Putman Desktop
 
+# Tag push (v1.2.3) → build Linux + Windows installers, smoke-test them, publish a GitHub Release.
+# workflow_dispatch → same build + smoke test, artifacts uploaded to the run only (no release).
+
 on:
   push:
     tags:
@@ -9,19 +12,30 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  NEXT_TELEMETRY_DISABLED: '1'
+  # Public endpoints baked into the embedded UI (same values as the website's .env.example)
+  NEXT_PUBLIC_APP_URL: https://putman.r8r.in
+  NEXT_PUBLIC_API_RUNNER_URL: https://run.putman.r8r.in/api
+
 jobs:
   build:
-    name: Build (${{ matrix.os }})
+    name: Build (${{ matrix.platform }})
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
+          - os: ubuntu-22.04 # older glibc → AppImage/deb run on more distros
             platform: linux
           - os: windows-latest
             platform: win
 
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
 
     steps:
       - name: Checkout PutmanDesktop
@@ -35,13 +49,37 @@ jobs:
           repository: ritik125V/Putman
           path: Putman
 
+      - name: Verify tag matches package.json version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        working-directory: PutmanDesktop
+        run: |
+          PKG_VERSION=$(node -p "require('./package.json').version")
+          if [ "v$PKG_VERSION" != "${GITHUB_REF_NAME}" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match package.json version $PKG_VERSION"
+            exit 1
+          fi
+          WEB_LATEST=$(grep -oE "LATEST_DESKTOP_VERSION = '[^']+'" ../Putman/src/lib/releaseInfo.ts | grep -oE "[0-9]+\.[0-9]+\.[0-9]+" || true)
+          if [ "$WEB_LATEST" != "$PKG_VERSION" ]; then
+            echo "::warning::Website LATEST_DESKTOP_VERSION is '$WEB_LATEST' but this release is $PKG_VERSION. Update src/lib/releaseInfo.ts so the version checker announces it."
+          fi
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            Putman/package-lock.json
+            PutmanDesktop/package-lock.json
 
       - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: PutmanDesktop/rust_core
 
       - name: Build Putman Web Standalone
         working-directory: Putman
@@ -57,13 +95,46 @@ jobs:
         working-directory: PutmanDesktop
         run: npm run build:rust
 
-      - name: Sync Standalone Bundle
+      - name: Sync & verify standalone bundle
         working-directory: PutmanDesktop
-        run: npm run sync:standalone
+        run: |
+          npm run sync:standalone
+          npm run verify
 
       - name: Package Desktop Installers
         working-directory: PutmanDesktop
-        run: npx electron-builder --${{ matrix.platform }} --publish never
+        run: npx electron-builder --${{ matrix.platform }} --x64 --publish never
+
+      - name: Smoke test (Linux)
+        if: matrix.platform == 'linux'
+        working-directory: PutmanDesktop
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb > /dev/null
+          PUTMAN_DISABLE_UPDATE_CHECK=1 xvfb-run -a dist/linux-unpacked/putman-desktop --no-sandbox > smoke.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -sf -o /dev/null http://127.0.0.1:3334/; then echo "Embedded UI server is up"; break; fi
+            sleep 1
+          done
+          curl -sf -o /dev/null http://127.0.0.1:3334/ || (cat smoke.log; exit 1)
+          pkill -f linux-unpacked/putman-desktop || true
+
+      - name: Smoke test (Windows)
+        if: matrix.platform == 'win'
+        working-directory: PutmanDesktop
+        shell: pwsh
+        run: |
+          $env:PUTMAN_DISABLE_UPDATE_CHECK = '1'
+          $app = Start-Process -FilePath "dist\win-unpacked\Putman.exe" -PassThru
+          $ok = $false
+          for ($i = 0; $i -lt 60; $i++) {
+            try { Invoke-WebRequest -Uri http://127.0.0.1:3334/ -UseBasicParsing -TimeoutSec 2 | Out-Null; $ok = $true; break } catch { Start-Sleep -Seconds 1 }
+          }
+          Get-Process -Name Putman -ErrorAction SilentlyContinue | Stop-Process -Force
+          if (-not $ok) {
+            Get-Content "$env:APPDATA\putman-desktop\logs\main.log" -ErrorAction SilentlyContinue
+            throw 'Embedded UI server did not start'
+          }
+          Write-Host 'Embedded UI server is up'
 
       - name: Upload Build Artifacts
         uses: actions/upload-artifact@v4
@@ -73,12 +144,13 @@ jobs:
             PutmanDesktop/dist/*.AppImage
             PutmanDesktop/dist/*.deb
             PutmanDesktop/dist/*.exe
-          if-no-files-found: ignore
+          if-no-files-found: error
 
       - name: Publish to GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
+          generate_release_notes: true
           files: |
             PutmanDesktop/dist/*.AppImage
             PutmanDesktop/dist/*.deb

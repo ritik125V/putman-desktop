@@ -1,6 +1,21 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
+use once_cell::sync::Lazy;
+
+/// Upper bound for buffered response bodies (protects the desktop app from runaway downloads).
+const MAX_RESPONSE_BODY_BYTES: usize = 25 * 1024 * 1024;
+
+/// One shared, connection-pooled client for all single-step requests:
+/// keeps TCP/TLS sessions alive between steps instead of rebuilding a client per request.
+static HTTP_CLIENT: Lazy<reqwest::Client> = Lazy::new(|| {
+    reqwest::Client::builder()
+        .pool_idle_timeout(Duration::from_secs(90))
+        .tcp_nodelay(true)
+        .connect_timeout(Duration::from_secs(10))
+        .build()
+        .unwrap_or_else(|_| reqwest::Client::new())
+});
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NativeStepPayload {
@@ -37,11 +52,8 @@ pub async fn execute_native_http_step(payload: NativeStepPayload) -> Result<Nati
         return Err("URL cannot be empty".to_string());
     }
 
-    let timeout_ms = payload.timeout_ms.unwrap_or(15_000);
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_millis(timeout_ms))
-        .build()
-        .map_err(|e| format!("Failed to create HTTP client: {e}"))?;
+    let timeout_ms = payload.timeout_ms.unwrap_or(15_000).clamp(100, 600_000);
+    let client = &*HTTP_CLIENT;
 
     let method = match payload.method.to_uppercase().as_str() {
         "POST" => reqwest::Method::POST,
@@ -53,7 +65,9 @@ pub async fn execute_native_http_step(payload: NativeStepPayload) -> Result<Nati
         _ => reqwest::Method::GET,
     };
 
-    let mut request = client.request(method.clone(), url_str);
+    let mut request = client
+        .request(method.clone(), url_str)
+        .timeout(Duration::from_millis(timeout_ms));
 
     // 1. Process custom request headers
     let mut header_map: HashMap<String, String> = HashMap::new();
@@ -129,7 +143,7 @@ pub async fn execute_native_http_step(payload: NativeStepPayload) -> Result<Nati
     }
 
     match request.send().await {
-        Ok(response) => {
+        Ok(mut response) => {
             let latency_ms = start.elapsed().as_millis() as u64;
             let status_code = response.status().as_u16();
             let status_text = response.status().canonical_reason().unwrap_or("").to_string();
@@ -172,7 +186,28 @@ pub async fn execute_native_http_step(payload: NativeStepPayload) -> Result<Nati
                 }
             }
 
-            let body = response.text().await.unwrap_or_default();
+            // Read the body in chunks with a hard cap (lossy UTF-8 for binary payloads)
+            let mut body_bytes: Vec<u8> = Vec::new();
+            let mut truncated = false;
+            loop {
+                match response.chunk().await {
+                    Ok(Some(chunk)) => {
+                        let remaining = MAX_RESPONSE_BODY_BYTES.saturating_sub(body_bytes.len());
+                        if chunk.len() > remaining {
+                            body_bytes.extend_from_slice(&chunk[..remaining]);
+                            truncated = true;
+                            break;
+                        }
+                        body_bytes.extend_from_slice(&chunk);
+                    }
+                    Ok(None) => break,
+                    Err(_) => break,
+                }
+            }
+            let mut body = String::from_utf8_lossy(&body_bytes).into_owned();
+            if truncated {
+                body.push_str("\n\n[Putman Desktop: response truncated at 25 MB]");
+            }
             let is_success = status_code >= 200 && status_code < 400;
 
             Ok(NativeStepResult {

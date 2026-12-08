@@ -1,17 +1,20 @@
 {
   "name": "putman-desktop",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Putman Desktop - Open Source API & Scale Runner",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
+    "build:web": "node scripts/build-web.mjs",
     "build:rust": "cargo build --release --manifest-path rust_core/Cargo.toml",
     "sync:standalone": "node scripts/sync-standalone.mjs",
-    "pack:dir": "electron-builder --dir",
-    "dist": "electron-builder",
-    "dist:linux": "electron-builder --linux",
-    "dist:mac": "electron-builder --mac",
-    "dist:win": "electron-builder --win"
+    "verify": "node scripts/verify-bundle.mjs",
+    "prepare:all": "npm run build:web && npm run build:rust && npm run sync:standalone && npm run verify",
+    "pack:dir": "npm run verify && electron-builder --dir",
+    "dist": "npm run verify && electron-builder",
+    "dist:linux": "npm run verify && electron-builder --linux --x64",
+    "dist:win": "npm run verify && electron-builder --win --x64",
+    "dist:mac": "npm run verify && electron-builder --mac"
   },
   "keywords": [
     "putman",
@@ -60,10 +63,25 @@
     "linux": {
       "icon": "icon.png",
       "category": "Development",
+      "synopsis": "Local-first multi-step API workflow runner",
+      "description": "Putman Desktop: chain API requests, extract variables, carry cookies and load test with a native Rust engine.",
+      "executableName": "putman-desktop",
+      "artifactName": "Putman-${version}-${arch}.${ext}",
       "target": [
-        "AppImage",
-        "deb"
-      ]
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "syncDesktopName": true
     },
     "mac": {
       "icon": "icon.png",
@@ -76,9 +94,20 @@
     "win": {
       "icon": "icon.png",
       "target": [
-        "nsis",
-        "portable"
-      ]
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "Putman-${version}-${arch}.${ext}"
     },
     "publish": [
       {
@@ -86,7 +115,40 @@
         "owner": "ritik125V",
         "repo": "putman-desktop"
       }
-    ]
+    ],
+    "copyright": "Copyright \u00a9 2026 Ritik Verma",
+    "asar": true,
+    "compression": "normal",
+    "appImage": {
+      "artifactName": "Putman-${version}-x86_64.${ext}"
+    },
+    "deb": {
+      "artifactName": "putman-desktop_${version}_amd64.${ext}",
+      "depends": [
+        "libgtk-3-0",
+        "libnotify4",
+        "libnss3",
+        "libxss1",
+        "libxtst6",
+        "xdg-utils",
+        "libatspi2.0-0",
+        "libuuid1",
+        "libsecret-1-0"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Putman",
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "Putman-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "Putman-${version}-Portable.${ext}"
+    }
   },
   "devDependencies": {
     "electron": "^45.0.0",
@@ -94,5 +156,6 @@
   },
   "dependencies": {
     "koffi": "^3.3.4"
-  }
+  },
+  "desktopName": "putman-desktop.desktop"
 }
